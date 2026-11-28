@@ -98,7 +98,9 @@ O catálogo vem de um dataset público do MyAnimeList e inclui obras com conteú
 - As capas +18 ficam desfocadas até o clique de quem aceitou.
 - **Limitação:** o aviso é uma **autodeclaração**, e não uma verificação de idade. Qualquer pessoa pode declarar ter 18 anos, e o bloqueio salvo no navegador pode ser contornado (por exemplo, limpando os dados do navegador). Não há coleta de documentos ou verificação facial.
 - **Detecção por palavras-chave:** a marcação de conteúdo +18 é uma heurística (termos bloqueados em gêneros e temas, palavras-chave na sinopse e uma lista manual de títulos). Pode haver falsos positivos (obras sem conteúdo adulto marcadas) e falsos negativos (obras com conteúdo adulto não marcadas).
-- **Contexto legal (Brasil):** desde 17 de março de 2026, o ECA Digital (Lei nº 15.211/2025) deixou de considerar a autodeclaração suficiente para serviços que oferecem conteúdo pornográfico ou restrito a maiores de 18 anos, exigindo mecanismos de verificação de idade mais confiáveis. Os autores não fizeram uma avaliação jurídica sobre o enquadramento deste projeto, que é acadêmico e mantém o conteúdo +18 oculto até a pessoa aceitar o termo. Uma verificação por documento ou biometria não foi implementada porque envolveria dados pessoais sensíveis (LGPD), o que está fora do escopo do trabalho. Este texto não constitui parecer jurídico.
+- **Proporção do catálogo marcada como +18:** na versão atual da base, a heurística marca 14.448 dos 38.748 títulos (37,3%). Desses, 11.686 (30,2% do catálogo) têm os gêneros ou temas *Hentai* ou *Erotica* no próprio MyAnimeList; os demais vêm de termos mais amplos (como *Ecchi*, *Harem* e *Gore*) ou de palavras-chave na sinopse.
+- **Contexto legal (Brasil):** desde 17 de março de 2026, o ECA Digital (Lei nº 15.211/2025) deixou de considerar a autodeclaração suficiente para serviços que oferecem conteúdo pornográfico ou restrito a maiores de 18 anos, exigindo mecanismos de verificação de idade mais confiáveis. Os autores não fizeram uma avaliação jurídica sobre o enquadramento deste projeto, que é acadêmico e mantém o conteúdo +18 oculto até a pessoa aceitar o termo. Uma verificação por documento ou biometria não foi implementada porque envolveria dados pessoais sensíveis (LGPD), o que está fora do escopo do trabalho. Dada a proporção de obras marcadas (item acima). Este texto não constitui parecer jurídico.
+- **Decisão de projeto:** o catálogo não é editado. As obras com conteúdo adulto permanecem na base, fiéis à fonte (MyAnimeList), e o acesso é controlado pela interface: ocultação por padrão, termo de responsabilidade, desfoque das capas e filtros de gênero e tema. Optou-se por não remover títulos para não alterar o conteúdo original do dataset.
 - O site **não distribui o conteúdo das obras**: exibe apenas título, capa, sinopse, nota e metadados. As capas são carregadas por link a partir do MyAnimeList, e os direitos pertencem aos respectivos titulares.
 - O projeto é acadêmico, e os autores não produzem nem recomendam o conteúdo exibido.
 
@@ -114,6 +116,7 @@ O catálogo vem de um dataset público do MyAnimeList e inclui obras com conteú
 - Os pesos $\alpha = 0{,}7$ e $\beta = 0{,}2$ da recomendação por favoritos são heurísticas escolhidas a partir de exemplos, e não foram calibrados com dados de avaliação de usuários.
 - Com favoritos muito diferentes entre si, o grupo de obras com sinopses mais parecidas entre si ainda tende a ocupar mais posições no topo, mesmo com a correção de escala.
 - Os favoritos e a decisão de idade ficam no mesmo item do `localStorage`. Limpar os dados do site no navegador apaga os favoritos e libera o aviso de idade novamente.
+- Cerca de 47% das obras (18.120 de 38.748) não têm nota no MyAnimeList. Elas aparecem com "—" e ficam no fim da vitrine "mais bem avaliados" e das listas ordenadas por nota.
 - No Streamlit Community Cloud, o app pode demorar alguns segundos para carregar após um período sem acessos. Uma rotina do GitHub Actions tenta evitar isso, mas a execução agendada não é garantida.
 
 ---
@@ -124,12 +127,16 @@ O catálogo vem de um dataset público do MyAnimeList e inclui obras com conteú
 - `similaridade.py`: carregamento dos dados, geração/leitura de embeddings, cálculo da similaridade e detecção de conteúdo +18.
   - Também contém `recomendar_por_indices` (usada em "Parecidos" e na recomendação por favoritos) e `matriz_tags` (matriz de gêneros e temas usada no bônus de 20%).
 - `limpar.py`: script de limpeza, remoção de duplicatas e pré-processamento do dataset original.
+  - Lê `manga_dataset_export.parquet` (e não o `.zip` listado abaixo), remove os créditos no fim das sinopses (`[Written by ...]` e `(Source: ...)`), descarta sinopses ausentes ou com menos de 15 palavras e elimina duplicatas por `mal_id` e por sinopse, mantendo a de maior nota. Grava `manga_limpo.parquet` e `manga_limpo.csv`, ordenados por nota decrescente.
 - `manga_dataset_csv_original.zip`: dataset original, mantido apenas como registro; não é utilizado pelo aplicativo.
 - `manga_limpo.parquet`: base de dados tratada utilizada pelo recomendador.
+  - 38.748 mangás, sem `mal_id` nem sinopses repetidos e com sinopses de pelo menos 15 palavras (conferido na exportação em CSV). A ordem das linhas precisa ser a mesma dos embeddings.
 - `embeddings.npz`: armazenamento compactado (`float16`) dos embeddings pré-calculados.
+  - É gerado automaticamente por `similaridade.py` (e salvo) quando o arquivo não existe ou tem número de linhas diferente da base. Se a base mudar mantendo o mesmo número de linhas (por exemplo, reordenada), apague o arquivo para que seja regerado; a checagem é só pelo tamanho.
 - `estilo.css`: estilização personalizada da interface, cards, desfoque de capas +18 e responsividade.
 - `requirements.txt`: dependências externas necessárias para executar o projeto.
 - `.github/workflows/keep_alive.yml`: rotina do GitHub Actions que acessa o app a cada 4 horas (e pode ser executada manualmente) para evitar que ele "adormeça" no Streamlit Community Cloud. A execução agendada não é garantida pelo GitHub.
+  - Usa Playwright com Chromium, roda no minuto 17 de cada 4 horas e, se encontrar a tela de app adormecido, clica no botão "Yes, get this app back up!".
 
 ---
 
@@ -140,6 +147,7 @@ O catálogo vem de um dataset público do MyAnimeList e inclui obras com conteú
 - Git instalado
 - Conexão com a internet no primeiro carregamento (para download do modelo de linguagem)
 - Streamlit 1.37 ou superior (necessário para `st.dialog`, usado no aviso de idade). Versões recentes são recomendadas, pois os estilos dos botões de favorito e parecidos usam classes `st-key-*`.
+- O `requirements.txt` não fixa versões das bibliotecas (instala as mais recentes), então uma nova instalação pode se comportar de forma diferente do deploy atual.
 
 ### Instalação e execução
 
