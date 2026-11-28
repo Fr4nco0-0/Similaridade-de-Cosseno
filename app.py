@@ -34,19 +34,34 @@ def codificar(decisao, favs):
 
 
 def gravar_cookie():
-    """Grava no navegador o estado atual (executa um pequeno script do lado do cliente)."""
+    """Grava no navegador o estado atual (executa um pequeno script do lado do cliente).
+    Com ?debug=1 na URL, mostra um diagnóstico do que o navegador conseguiu gravar."""
     valor = codificar(st.session_state.decisao_idade, st.session_state.favoritos)
+    debug = st.query_params.get("debug") == "1"
     components.html(
         f"""<script>
         (function () {{
+            var alvo = window, erro = "";
+            try {{ alvo = window.parent; alvo.document; }} catch (e) {{ alvo = window; erro = String(e); }}
             var c = "{COOKIE}={valor}; path=/; max-age=31536000";
-            var alvo = window;
-            try {{ alvo = window.parent; alvo.document; }} catch (e) {{ alvo = window; }}
             c += (alvo.location.protocol === "https:") ? "; SameSite=None; Secure" : "; SameSite=Lax";
-            alvo.document.cookie = c;
+            var gravou = "?";
+            try {{
+                alvo.document.cookie = c;
+                gravou = alvo.document.cookie.indexOf("{COOKIE}=") >= 0 ? "SIM" : "NAO";
+            }} catch (e) {{ gravou = "ERRO " + e; }}
+            if ({str(debug).lower()}) {{
+                document.body.style.cssText = "font:12px monospace;color:#ddd;margin:4px;white-space:pre-wrap";
+                document.body.innerText =
+                    "[navegador] tentou gravar: " + c + "\\n" +
+                    "[navegador] cookie ficou gravado? " + gravou + "\\n" +
+                    "[navegador] cookies visiveis: " + alvo.document.cookie + "\\n" +
+                    "[navegador] protocolo: " + alvo.location.protocol + " | host: " + alvo.location.host + "\\n" +
+                    "[navegador] cookieEnabled: " + navigator.cookieEnabled + " | acesso ao parent: " + (erro || "ok");
+            }}
         }})();
         </script>""",
-        height=0,
+        height=130 if debug else 0,
     )
 
 
@@ -62,6 +77,19 @@ if "iniciado" not in st.session_state:
     st.session_state.iniciado = True
 
 gravar_cookie()
+
+if st.query_params.get("debug") == "1":
+    try:
+        _nomes = list(st.context.cookies.keys())
+    except Exception as e:
+        _nomes = f"erro: {e}"
+    st.code(
+        f"[servidor] versão do streamlit: {st.__version__}\n"
+        f"[servidor] cookies recebidos (nomes): {_nomes}\n"
+        f"[servidor] valor de {COOKIE}: {st.context.cookies.get(COOKIE) if not isinstance(_nomes, str) else None}\n"
+        f"[servidor] decisao_idade no estado: {st.session_state.decisao_idade}",
+        language="text",
+    )
 
 # ESTADO: "visão" mostrada na coluna da direita
 st.session_state.setdefault("visao", "vitrine")  # vitrine | parecidos | recs_fav | lista_fav
