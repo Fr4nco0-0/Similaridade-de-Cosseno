@@ -19,7 +19,13 @@ if "favoritos" not in st.session_state:
 if "favs_sincronizados" not in st.session_state:
     st.session_state.favs_sincronizados = False
 if "maior_18" not in st.session_state:
-    st.session_state.maior_18 = None
+    st.session_state.maior_18 = False  # valor do interruptor (temporário, só nesta visita)
+if "decisao_idade" not in st.session_state:
+    st.session_state.decisao_idade = None  # 1ª decisão, salva no navegador: "sim" | "nao"
+if "idade_sincronizada" not in st.session_state:
+    st.session_state.idade_sincronizada = False
+if "aplicar_decisao" not in st.session_state:
+    st.session_state.aplicar_decisao = False
 
 # Lê favoritos e idade salvos juntos em um único item no navegador
 dados_salvos = localS.getItem("dados_manga_app")
@@ -29,15 +35,17 @@ if dados_salvos is not None:
         if not st.session_state.favs_sincronizados and "favoritos" in pacote:
             st.session_state.favoritos = [int(x) for x in pacote["favoritos"]]
             st.session_state.favs_sincronizados = True
-        if st.session_state.maior_18 is None and pacote.get("maior_18") is not None:
-            st.session_state.maior_18 = bool(pacote["maior_18"])
+        if not st.session_state.idade_sincronizada and pacote.get("decisao_idade") in ("sim", "nao"):
+            st.session_state.decisao_idade = pacote["decisao_idade"]
+            st.session_state.maior_18 = pacote["decisao_idade"] == "sim"
+            st.session_state.idade_sincronizada = True
     except Exception:
         pass
 
 def salvar_no_navegador():
     pacote = {
         "favoritos": st.session_state.favoritos,
-        "maior_18": st.session_state.maior_18,
+        "decisao_idade": st.session_state.decisao_idade,
     }
     localS.setItem("dados_manga_app", json.dumps(pacote))
 
@@ -70,9 +78,11 @@ def limpar_favoritos():
     if st.session_state.visao in ("recs_fav", "lista_fav"):
         ir_para("vitrine")
 
-def resetar_idade():
-    st.session_state.maior_18 = None
-    salvar_no_navegador()
+def msg_ocultos():
+    if st.session_state.decisao_idade == "nao":
+        st.info("Resultados +18 estão ocultos conforme a sua escolha neste navegador.")
+    else:
+        st.info('Resultados +18 estão ocultos. Ative "Mostrar conteúdo +18" no painel ao lado para vê-los.')
 
 def botoes_acao(onde, r, chave):
     """Botões ♡ Favoritar e 🔍 Parecidos. `chave` evita chaves duplicadas entre seções."""
@@ -193,7 +203,7 @@ def grade(res, chave="vitrine", por_pagina=10, por_linha=5):
     if st.session_state.maior_18 and res["mais_18"].astype(bool).any():
         st.warning("Alguns resultados têm conteúdo +18. As capas ficam borradas até você clicar nelas.")
     elif not st.session_state.maior_18:
-        st.info("Resultados +18 estão ocultos conforme sua escolha.")
+        msg_ocultos()
 
     total_paginas = max(1, (total - 1) // por_pagina + 1)
     estado_pag = f"pag_{chave}"
@@ -249,19 +259,24 @@ def aviso_idade():
             Ao aceitar, você declara ter 18 anos ou mais e assume a responsabilidade por
             visualizar esse conteúdo. As obras vêm de um dataset público do MyAnimeList e este
             é um trabalho acadêmico: os autores não produzem nem recomendam o conteúdo.
-            Se você não aceitar, os resultados +18 serão ocultados.
+            Se você não aceitar, os resultados +18 serão ocultados e essa escolha ficará
+            bloqueada neste navegador.
         </div>
         """,
         unsafe_allow_html=True,
     )
     c1, c2 = st.columns(2)
     if c1.button("Sim, tenho 18+ e aceito", type="primary", use_container_width=True):
-        st.session_state.maior_18 = True
+        st.session_state.decisao_idade = "sim"
+        st.session_state.aplicar_decisao = True
+        st.session_state.idade_sincronizada = True
         salvar_no_navegador()
         time.sleep(0.2)
         st.rerun()
     if c2.button("Não aceito", use_container_width=True):
-        st.session_state.maior_18 = False
+        st.session_state.decisao_idade = "nao"
+        st.session_state.aplicar_decisao = True
+        st.session_state.idade_sincronizada = True
         salvar_no_navegador()
         time.sleep(0.2)
         st.rerun()
@@ -274,8 +289,15 @@ def filtrar(d):
 # Espera o primeiro ciclo de leitura do navegador terminar antes de decidir abrir o modal
 if "checou_storage" not in st.session_state:
     st.session_state.checou_storage = True
-elif st.session_state.maior_18 is None:
+elif st.session_state.decisao_idade is None:
     aviso_idade()
+
+# Aplica a 1ª decisão ao interruptor (precisa rodar antes de o widget ser criado)
+if st.session_state.aplicar_decisao:
+    st.session_state.maior_18 = st.session_state.decisao_idade == "sim"
+    st.session_state.aplicar_decisao = False
+if st.session_state.decisao_idade != "sim":
+    st.session_state.maior_18 = False  # sem "sim", o conteúdo +18 fica oculto
 
 # FILTROS DE GÊNERO E TEMA
 @st.cache_data
@@ -327,7 +349,7 @@ def lista(res, similaridade=True, chave="l"):
     if st.session_state.maior_18 and res["mais_18"].astype(bool).any():
         st.warning("Alguns resultados têm conteúdo +18. As capas ficam borradas até você clicar nelas.")
     elif not st.session_state.maior_18:
-        st.info("Resultados +18 estão ocultos conforme sua escolha.")
+        msg_ocultos()
     for _, r in res.iterrows():
         cartao(r, similaridade=similaridade, chave=chave)
 
@@ -359,15 +381,18 @@ with col_filtros:
         st.button("Limpar favoritos", key="limpar_fav", on_click=limpar_favoritos,
                   disabled=n_fav == 0, use_container_width=True)
         with st.container(border=True):
-            st.markdown("### Preferência de idade")
-            status_idade = "18+ liberado" if st.session_state.maior_18 else "18+ oculto"
-            st.caption(f"Status atual: **{status_idade}**")
-            st.button(
-                "Alterar preferência (+18)",
-                key="alterar_idade",
-                on_click=resetar_idade,
-                use_container_width=True,
+            st.markdown("### Conteúdo +18")
+            st.toggle(
+                "Mostrar conteúdo +18",
+                key="maior_18",
+                disabled=st.session_state.decisao_idade != "sim",
             )
+            if st.session_state.decisao_idade == "nao":
+                st.caption("Você optou por não ver conteúdo +18. Essa escolha está bloqueada neste navegador.")
+            elif st.session_state.decisao_idade is None:
+                st.caption("Responda ao aviso de idade para liberar esta opção.")
+            else:
+                st.caption("Você declarou ter 18 anos ou mais e assume a responsabilidade por visualizar esse conteúdo.")
         
 def tela_especial(generos, temas):
     visao = st.session_state.visao
