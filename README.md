@@ -2,7 +2,7 @@
 
 Aplicação web interativa para busca e recomendação semântica de mangás utilizando Processamento de Linguagem Natural (PLN).
 
-Trabalho acadêmico (P2) da disciplina de Álgebra Linear.
+Trabalho acadêmico da disciplina de Álgebra Linear.
 
 - **Aplicação online:** [recomendador-manga.streamlit.app](https://recomendador-manga.streamlit.app/)
 - **Base filtrada:** [`manga_limpo.parquet`](manga_limpo.parquet)
