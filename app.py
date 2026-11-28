@@ -1,68 +1,67 @@
 import html
-import json
 import os
-import time
+import re
+
 import pandas as pd
 import streamlit as st
-from streamlit_local_storage import LocalStorage
+import streamlit.components.v1 as components
 from similaridade import _formatar, buscar_titulo, carregar, recomendar, recomendar_por_indices, matriz_tags
 
 st.set_page_config(page_title="Recomendador de Mangá", layout="wide")
 if os.path.exists("estilo.css"):
     st.markdown(f"<style>{open('estilo.css', encoding='utf-8').read()}</style>", unsafe_allow_html=True)
 
-# CONEXÃO COM O LOCALSTORAGE DO NAVEGADOR
-localS = LocalStorage()
+# PERSISTÊNCIA NO NAVEGADOR (cookie)
+# O servidor lê o cookie já na abertura da página (st.context.cookies), então a decisão de
+# idade e os favoritos estão disponíveis na PRIMEIRA execução, sem esperar o navegador.
+# Formato do cookie: "<d>.<ids dos favoritos separados por ->", com d = s (sim) | n (não) | x (sem decisão).
+COOKIE = "dados_manga_app"
+MAX_FAVORITOS = 600  # limite de ~4 KB por cookie
 
-if "favoritos" not in st.session_state:
-    st.session_state.favoritos = []
-if "favs_sincronizados" not in st.session_state:
-    st.session_state.favs_sincronizados = False
-if "maior_18" not in st.session_state:
-    st.session_state.maior_18 = False  # valor do interruptor (temporário, só nesta visita)
-if "decisao_idade" not in st.session_state:
-    st.session_state.decisao_idade = None  # 1ª decisão, salva no navegador: "sim" | "nao"
-if "idade_sincronizada" not in st.session_state:
-    st.session_state.idade_sincronizada = False
-if "aplicar_decisao" not in st.session_state:
-    st.session_state.aplicar_decisao = False
-if "pendente_salvar" not in st.session_state:
-    st.session_state.pendente_salvar = False
-st.session_state.rodadas = st.session_state.get("rodadas", 0) + 1
 
-# Lê favoritos e idade salvos juntos em um único item no navegador
-dados_salvos = localS.getItem("dados_manga_app")
-if dados_salvos is not None:
+def decodificar(valor):
+    m = re.fullmatch(r"([snx])\.([0-9-]*)", str(valor or ""))
+    if not m:
+        return None, []
+    decisao = {"s": "sim", "n": "nao", "x": None}[m.group(1)]
+    favs = [int(x) for x in m.group(2).split("-") if x]
+    return decisao, favs[:MAX_FAVORITOS]
+
+
+def codificar(decisao, favs):
+    letra = {"sim": "s", "nao": "n"}.get(decisao, "x")
+    return f"{letra}." + "-".join(str(int(i)) for i in favs[:MAX_FAVORITOS])
+
+
+def gravar_cookie():
+    """Grava no navegador o estado atual (executa um pequeno script do lado do cliente)."""
+    valor = codificar(st.session_state.decisao_idade, st.session_state.favoritos)
+    components.html(
+        f"""<script>
+        (function () {{
+            var c = "{COOKIE}={valor}; path=/; max-age=31536000";
+            var alvo = window;
+            try {{ alvo = window.parent; alvo.document; }} catch (e) {{ alvo = window; }}
+            c += (alvo.location.protocol === "https:") ? "; SameSite=None; Secure" : "; SameSite=Lax";
+            alvo.document.cookie = c;
+        }})();
+        </script>""",
+        height=0,
+    )
+
+
+# Na 1ª execução da sessão, lê o que o navegador mandou. Depois disso, o estado fica em session_state.
+if "iniciado" not in st.session_state:
     try:
-        pacote = json.loads(dados_salvos) if isinstance(dados_salvos, str) else dados_salvos
-        if not st.session_state.favs_sincronizados and "favoritos" in pacote:
-            st.session_state.favoritos = [int(x) for x in pacote["favoritos"]]
-            st.session_state.favs_sincronizados = True
-        if not st.session_state.idade_sincronizada and pacote.get("decisao_idade") in ("sim", "nao"):
-            st.session_state.decisao_idade = pacote["decisao_idade"]
-            st.session_state.maior_18 = pacote["decisao_idade"] == "sim"
-            st.session_state.idade_sincronizada = True
+        bruto = st.context.cookies.get(COOKIE)
     except Exception:
-        pass
+        bruto = None
+    st.session_state.decisao_idade, st.session_state.favoritos = decodificar(bruto)
+    st.session_state.maior_18 = st.session_state.decisao_idade == "sim"  # interruptor (temporário)
+    st.session_state.aplicar_decisao = False
+    st.session_state.iniciado = True
 
-# Na 1ª execução, dá um instante para o navegador entregar o localStorage e reinicia uma vez.
-# Sem isso, com o armazenamento vazio, o app pode ficar em "Carregando..." sem abrir o aviso.
-if st.session_state.rodadas == 1:
-    time.sleep(1)
-    st.rerun()
-
-def salvar_no_navegador():
-    pacote = {
-        "favoritos": st.session_state.favoritos,
-        "decisao_idade": st.session_state.decisao_idade,
-    }
-    localS.setItem("dados_manga_app", json.dumps(pacote))
-
-# A decisão do aviso é gravada aqui, numa execução completa da página, e não dentro do
-# diálogo: assim o navegador tem tempo de escrever no localStorage antes de qualquer rerun.
-if st.session_state.pendente_salvar:
-    salvar_no_navegador()
-    st.session_state.pendente_salvar = False
+gravar_cookie()
 
 # ESTADO: "visão" mostrada na coluna da direita
 st.session_state.setdefault("visao", "vitrine")  # vitrine | parecidos | recs_fav | lista_fav
@@ -81,15 +80,14 @@ def alternar_fav(idx):
     if idx in favs:
         favs.remove(idx)
     else:
-        favs.append(idx)
+        if len(favs) < MAX_FAVORITOS:
+            favs.append(idx)
+        else:
+            st.toast(f"Limite de {MAX_FAVORITOS} favoritos atingido.")
     st.session_state["pag_recs_fav"] = 1
-    st.session_state.favs_sincronizados = True
-    salvar_no_navegador()
 
 def limpar_favoritos():
     st.session_state.favoritos = []
-    st.session_state.favs_sincronizados = True
-    salvar_no_navegador()
     if st.session_state.visao in ("recs_fav", "lista_fav"):
         ir_para("vitrine")
 
@@ -249,6 +247,7 @@ def grade(res, chave="vitrine", por_pagina=10, por_linha=5):
             st.rerun()
 
 df, model, emb = dados()
+st.session_state.favoritos = [i for i in st.session_state.favoritos if 0 <= i < len(df)]
 
 @st.cache_resource
 def df_completo():
@@ -284,14 +283,10 @@ def aviso_idade():
     if c1.button("Sim, tenho 18+ e aceito", type="primary", use_container_width=True):
         st.session_state.decisao_idade = "sim"
         st.session_state.aplicar_decisao = True
-        st.session_state.idade_sincronizada = True
-        st.session_state.pendente_salvar = True
         st.rerun()
     if c2.button("Não aceito", use_container_width=True):
         st.session_state.decisao_idade = "nao"
         st.session_state.aplicar_decisao = True
-        st.session_state.idade_sincronizada = True
-        st.session_state.pendente_salvar = True
         st.rerun()
 
 def filtrar(d):
@@ -299,10 +294,8 @@ def filtrar(d):
         return d
     return d[~d["mais_18"].astype(bool)]
 
-# Espera o primeiro ciclo de leitura do navegador terminar antes de decidir abrir o modal
-if "checou_storage" not in st.session_state:
-    st.session_state.checou_storage = True
-elif st.session_state.decisao_idade is None:
+# Sem decisão guardada neste navegador: abre o aviso já na primeira execução
+if st.session_state.decisao_idade is None:
     aviso_idade()
 
 # Aplica a 1ª decisão ao interruptor (precisa rodar antes de o widget ser criado)
@@ -403,10 +396,7 @@ with col_filtros:
             if st.session_state.decisao_idade == "nao":
                 st.caption("Você optou por não ver conteúdo +18. Essa escolha está bloqueada neste navegador.")
             elif st.session_state.decisao_idade is None:
-                if st.session_state.rodadas <= 1:
-                    st.caption("Carregando a sua preferência...")
-                else:
-                    st.caption("Responda ao aviso de idade para liberar esta opção.")
+                st.caption("Responda ao aviso de idade para liberar esta opção.")
             else:
                 st.caption("Você declarou ter 18 anos ou mais e assume a responsabilidade por visualizar esse conteúdo.")
         
