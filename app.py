@@ -1,6 +1,7 @@
 import html
 import json
 import os
+import time
 import pandas as pd
 import streamlit as st
 from streamlit_local_storage import LocalStorage
@@ -43,6 +44,12 @@ if dados_salvos is not None:
             st.session_state.idade_sincronizada = True
     except Exception:
         pass
+
+# Na 1ª execução, dá um instante para o navegador entregar o localStorage e reinicia uma vez.
+# Sem isso, com o armazenamento vazio, o app pode ficar em "Carregando..." sem abrir o aviso.
+if st.session_state.rodadas == 1:
+    time.sleep(1)
+    st.rerun()
 
 def salvar_no_navegador():
     pacote = {
