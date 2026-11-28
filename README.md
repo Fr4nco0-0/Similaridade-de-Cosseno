@@ -23,6 +23,7 @@ Este projeto implementa um sistema de recomendação de mangás utilizando Proce
 - **Sinopses expansíveis:** Corte limpo na última palavra completa com opção de expandir para ler a prévia integral.
 - **Favoritos:** Permite adicionar títulos na lista pessoal (salva localmente no navegador via `localStorage`), visualizar os itens salvos, limpar a seleção ou gerar recomendações personalizadas com base nas obras favoritas.
 - **Parecidos:** Exibe sugestões de obras semelhantes diretamente a partir do card de cada título.
+- **Filtros e aviso +18 nas telas de favoritos e parecidos:** os filtros de gênero e tema e a regra de conteúdo +18 também valem nas telas "Parecidos", "Meus favoritos" e "Recomendar com base nos favoritos". O botão "← Voltar" retorna à vitrine ou à busca. Os pesos usados na recomendação por favoritos estão na seção 3.1.
 
 ---
 
@@ -50,6 +51,29 @@ $$\text{similaridade}(A, B) = A \cdot B$$
 
 No código, essa operação é executada de forma vetorizada com NumPy por meio de `emb @ q`, ordenando os mangás do mais próximo de `1` (maior semelhança) ao menor.
 
+### 3.1 Parecidos e recomendação por favoritos
+
+Cada mangá do catálogo já tem um vetor de embedding $E_j$ (norma 1). Nas duas funcionalidades abaixo, a "consulta" é construída a partir de vetores do próprio catálogo.
+
+**Parecidos (um mangá):** o vetor da própria obra é usado como consulta, e a similaridade é o produto escalar $E_j \cdot f$ com todas as outras sinopses. A obra de origem é excluída do resultado. É o mesmo cálculo da busca por título exato.
+
+**Favoritos (vários mangás):** o "gosto" da pessoa é a média normalizada dos vetores dos $m$ favoritos $f_1, \dots, f_m$:
+
+$$q = \frac{\frac{1}{m}\sum_{i=1}^{m} f_i}{\left\|\frac{1}{m}\sum_{i=1}^{m} f_i\right\|}$$
+
+A nota de cada mangá $j$ combina três sinais:
+
+$$\text{emb}_j = (1-\alpha)\,(E_j \cdot q) + \alpha \max_i \big(c_i \, E_j \cdot f_i\big)$$
+
+$$\text{nota}_j = (1-\beta)\,\text{emb}_j + \beta \cdot \cos(T_j, p)$$
+
+- $E_j \cdot q$: proximidade com o gosto médio dos favoritos.
+- $\max_i (c_i \, E_j \cdot f_i)$: proximidade com o favorito mais parecido. Isso evita que a média caia num ponto "no meio" quando os favoritos são muito diferentes entre si. O fator $c_i = \bar r / r_i$ reescala cada favorito, onde $r_i$ é a média do cosseno dos 10 vizinhos mais próximos do favorito $i$ e $\bar r$ é a média dos $r_i$. Sem isso, o favorito de um grupo "mais denso" dominaria o máximo.
+- $\cos(T_j, p)$: cosseno entre os gêneros e temas do mangá ($T_j$, vetor binário normalizado) e o perfil médio de gêneros e temas dos favoritos ($p$).
+- Pesos usados: $\alpha = 0{,}7$ e $\beta = 0{,}2$ (constantes `PESO_MAX` e `PESO_TAGS` em `app.py`).
+
+Os próprios favoritos nunca aparecem na lista de recomendados. Com um único favorito, o termo do máximo coincide com o da média, e o bônus de gêneros e temas continua valendo. Já a tela "Parecidos" usa apenas o cosseno das sinopses, sem esse bônus.
+
 ---
 
 ## 4. Tecnologias utilizadas
@@ -69,8 +93,12 @@ No código, essa operação é executada de forma vetorizada com NumPy por meio 
 O catálogo vem de um dataset público do MyAnimeList e inclui obras com conteúdo adulto. Por isso:
 
 - Ao abrir o site, a pessoa precisa responder se tem 18 anos ou mais e aceitar um termo de responsabilidade. Quem não aceitar não vê os títulos marcados como +18.
+- **A primeira decisão é a que vale.** Ela fica salva no navegador. Quem aceita ("Sim") pode ligar e desligar a exibição de conteúdo +18 pelo interruptor da barra lateral, mas essa mudança é temporária e vale só para aquela visita. Quem não aceita ("Não") tem o interruptor bloqueado naquele navegador, e o aviso não volta a perguntar ao atualizar a página.
+- Enquanto não houver decisão salva, os resultados +18 ficam ocultos.
 - As capas +18 ficam desfocadas até o clique de quem aceitou.
 - **Limitação:** o aviso é uma **autodeclaração**, e não uma verificação de idade. Qualquer pessoa pode declarar ter 18 anos, e o bloqueio salvo no navegador pode ser contornado (por exemplo, limpando os dados do navegador). Não há coleta de documentos ou verificação facial.
+- **Detecção por palavras-chave:** a marcação de conteúdo +18 é uma heurística (termos bloqueados em gêneros e temas, palavras-chave na sinopse e uma lista manual de títulos). Pode haver falsos positivos (obras sem conteúdo adulto marcadas) e falsos negativos (obras com conteúdo adulto não marcadas).
+- **Contexto legal (Brasil):** desde 17 de março de 2026, o ECA Digital (Lei nº 15.211/2025) deixou de considerar a autodeclaração suficiente para serviços que oferecem conteúdo pornográfico ou restrito a maiores de 18 anos, exigindo mecanismos de verificação de idade mais confiáveis. Os autores não fizeram uma avaliação jurídica sobre o enquadramento deste projeto, que é acadêmico e mantém o conteúdo +18 oculto até a pessoa aceitar o termo. Uma verificação por documento ou biometria não foi implementada porque envolveria dados pessoais sensíveis (LGPD), o que está fora do escopo do trabalho. Este texto não constitui parecer jurídico.
 - O site **não distribui o conteúdo das obras**: exibe apenas título, capa, sinopse, nota e metadados. As capas são carregadas por link a partir do MyAnimeList, e os direitos pertencem aos respectivos titulares.
 - O projeto é acadêmico, e os autores não produzem nem recomendam o conteúdo exibido.
 
@@ -82,6 +110,10 @@ O catálogo vem de um dataset público do MyAnimeList e inclui obras com conteú
 - Os valores de similaridade são mais baixos em buscas curtas comparadas a sinopses longas. Na prática, valores entre 0,4 e 0,6 já indicam boa semelhança, e a pontuação serve principalmente para **ordenar** os resultados.
 - Gêneros e temas **não entram no cálculo** do cosseno: eles só filtram a lista.
 - Os favoritos ficam salvos apenas no navegador de quem os criou.
+- **Exceção ao item sobre gêneros e temas:** na recomendação por favoritos, gêneros e temas entram no cálculo com peso de 20% (seção 3.1). Na busca e em "Parecidos", continuam só filtrando a lista.
+- Os pesos $\alpha = 0{,}7$ e $\beta = 0{,}2$ da recomendação por favoritos são heurísticas escolhidas a partir de exemplos, e não foram calibrados com dados de avaliação de usuários.
+- Com favoritos muito diferentes entre si, o grupo de obras com sinopses mais parecidas entre si ainda tende a ocupar mais posições no topo, mesmo com a correção de escala.
+- Os favoritos e a decisão de idade ficam no mesmo item do `localStorage`. Limpar os dados do site no navegador apaga os favoritos e libera o aviso de idade novamente.
 - No Streamlit Community Cloud, o app pode demorar alguns segundos para carregar após um período sem acessos. Uma rotina do GitHub Actions tenta evitar isso, mas a execução agendada não é garantida.
 
 ---
@@ -90,6 +122,7 @@ O catálogo vem de um dataset público do MyAnimeList e inclui obras com conteú
 
 - `app.py`: interface web, vitrine paginada, filtros, favoritos salvos no navegador (`localStorage`), modal e controle de preferência +18 e rodapé.
 - `similaridade.py`: carregamento dos dados, geração/leitura de embeddings, cálculo da similaridade e detecção de conteúdo +18.
+  - Também contém `recomendar_por_indices` (usada em "Parecidos" e na recomendação por favoritos) e `matriz_tags` (matriz de gêneros e temas usada no bônus de 20%).
 - `limpar.py`: script de limpeza, remoção de duplicatas e pré-processamento do dataset original.
 - `manga_dataset_csv_original.zip`: dataset original, mantido apenas como registro; não é utilizado pelo aplicativo.
 - `manga_limpo.parquet`: base de dados tratada utilizada pelo recomendador.
@@ -106,6 +139,7 @@ O catálogo vem de um dataset público do MyAnimeList e inclui obras com conteú
 - Python 3.9+ instalado
 - Git instalado
 - Conexão com a internet no primeiro carregamento (para download do modelo de linguagem)
+- Streamlit 1.37 ou superior (necessário para `st.dialog`, usado no aviso de idade). Versões recentes são recomendadas, pois os estilos dos botões de favorito e parecidos usam classes `st-key-*`.
 
 ### Instalação e execução
 
