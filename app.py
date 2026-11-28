@@ -1,7 +1,6 @@
 import html
 import json
 import os
-import time
 import pandas as pd
 import streamlit as st
 from streamlit_local_storage import LocalStorage
@@ -26,6 +25,9 @@ if "idade_sincronizada" not in st.session_state:
     st.session_state.idade_sincronizada = False
 if "aplicar_decisao" not in st.session_state:
     st.session_state.aplicar_decisao = False
+if "pendente_salvar" not in st.session_state:
+    st.session_state.pendente_salvar = False
+st.session_state.rodadas = st.session_state.get("rodadas", 0) + 1
 
 # Lê favoritos e idade salvos juntos em um único item no navegador
 dados_salvos = localS.getItem("dados_manga_app")
@@ -48,6 +50,12 @@ def salvar_no_navegador():
         "decisao_idade": st.session_state.decisao_idade,
     }
     localS.setItem("dados_manga_app", json.dumps(pacote))
+
+# A decisão do aviso é gravada aqui, numa execução completa da página, e não dentro do
+# diálogo: assim o navegador tem tempo de escrever no localStorage antes de qualquer rerun.
+if st.session_state.pendente_salvar:
+    salvar_no_navegador()
+    st.session_state.pendente_salvar = False
 
 # ESTADO: "visão" mostrada na coluna da direita
 st.session_state.setdefault("visao", "vitrine")  # vitrine | parecidos | recs_fav | lista_fav
@@ -270,15 +278,13 @@ def aviso_idade():
         st.session_state.decisao_idade = "sim"
         st.session_state.aplicar_decisao = True
         st.session_state.idade_sincronizada = True
-        salvar_no_navegador()
-        time.sleep(0.2)
+        st.session_state.pendente_salvar = True
         st.rerun()
     if c2.button("Não aceito", use_container_width=True):
         st.session_state.decisao_idade = "nao"
         st.session_state.aplicar_decisao = True
         st.session_state.idade_sincronizada = True
-        salvar_no_navegador()
-        time.sleep(0.2)
+        st.session_state.pendente_salvar = True
         st.rerun()
 
 def filtrar(d):
@@ -390,7 +396,10 @@ with col_filtros:
             if st.session_state.decisao_idade == "nao":
                 st.caption("Você optou por não ver conteúdo +18. Essa escolha está bloqueada neste navegador.")
             elif st.session_state.decisao_idade is None:
-                st.caption("Responda ao aviso de idade para liberar esta opção.")
+                if st.session_state.rodadas <= 1:
+                    st.caption("Carregando a sua preferência...")
+                else:
+                    st.caption("Responda ao aviso de idade para liberar esta opção.")
             else:
                 st.caption("Você declarou ter 18 anos ou mais e assume a responsabilidade por visualizar esse conteúdo.")
         
