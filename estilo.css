@@ -384,3 +384,13 @@ div[data-testid="stDialog"] button p {
     opacity: 0.35;
     cursor: not-allowed;
 }
+
+/* ESCONDE O IFRAME (altura 0) QUE GRAVA O COOKIE */
+div[data-testid="stElementContainer"]:has(iframe[height="0"]),
+div[data-testid="element-container"]:has(iframe[height="0"]) {
+    position: absolute;
+    width: 0;
+    height: 0;
+    margin: 0;
+    overflow: hidden;
+}
