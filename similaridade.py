@@ -7,17 +7,29 @@ from sentence_transformers import SentenceTransformer
 MODELO = "paraphrase-multilingual-MiniLM-L12-v2"
 COLUNAS = ["title", "score", "genres", "themes", "synopsis", "image_url", "authors"]
 
-# Termos bloqueados em gêneros/temas (busca por trecho)
-TERMOS_BLOQUEADOS = [
-    "hentai", "erotica", "ecchi", "smut", "gore", 
-    "sexual violence", "incest", "harem", "reverse harem"
-]
+# ---------------------------------------------------------------------------
+# CLASSIFICAÇÃO DE CONTEÚDO EM DOIS NÍVEIS
+#   "+18"      -> conteúdo sexual/erótico
+#   "Sensível" -> temas pesados (violência sexual, gore, incesto, prostituição),
+#                 mesmo quando a obra os trata de forma séria
+# Os dois níveis ficam atrás do interruptor +18. O que muda é o rótulo da capa.
+# Se uma obra cai nos dois níveis, vale o "+18".
+# ---------------------------------------------------------------------------
+
+# Termos em gêneros/temas (busca por trecho)
+TERMOS_EXPLICITOS = ["hentai", "erotica", "ecchi", "smut", "harem", "reverse harem"]
+TERMOS_SENSIVEIS = ["sexual violence", "gore", "incest"]
 
 TITULOS_BLOQUEADOS = {"h wa suki? kirai?"}
 
 # Palavras-chave na sinopse (usa \b para buscar palavras inteiras)
-REGEX_SINOPSE = re.compile(
-    r"\b(hentai|erotic|erotica|porn|pornographic|explicit sex|sexual assault|rape|incest|brothel|prostitution|nsfw|18\+)\b",
+REGEX_EXPLICITA = re.compile(
+    r"\b(hentai|erotic(a|ally)?|porn(o|ography|ographic)?|explicit sex|nsfw)\b"
+    r"|(?<!\w)18\+",
+    re.IGNORECASE
+)
+REGEX_SENSIVEL = re.compile(
+    r"\b(sexual assault|rape[ds]?|raping|incest(uous)?|brothels?|prostitut(ion|es?))\b",
     re.IGNORECASE
 )
 
@@ -34,22 +46,33 @@ def carregar():
         np.savez_compressed("embeddings.npz", emb=emb.astype(np.float16))
     return df, model, emb.astype(np.float32)
 
-def _eh_inapropriado(row):
-    """Verifica se genres, themes ou synopsis contêm conteúdo +18."""
+def _nivel_conteudo(row):
+    """Devolve "+18", "Sensível" ou "" (conteúdo livre), olhando genres, themes, synopsis e título."""
     generos = str(row.get("genres", "")).lower()
     temas = str(row.get("themes", "")).lower()
     sinopse = str(row.get("synopsis", ""))
-    # 1. Checa gêneros e temas
+    titulo = str(row.get("title", "")).lower()
     texto_tags = f"{generos}, {temas}"
-    if any(termo in texto_tags for termo in TERMOS_BLOQUEADOS):
-        return True
-    # 2. Checa sinopse com regex de palavra inteira
-    if REGEX_SINOPSE.search(sinopse):
-        return True
-    # 3. Checa lista manual de títulos
-    if str(row.get("title", "")).lower() in TITULOS_BLOQUEADOS:
-        return True
-    return False
+
+    # 1. Explícito tem prioridade
+    if any(termo in texto_tags for termo in TERMOS_EXPLICITOS):
+        return "+18"
+    if REGEX_EXPLICITA.search(sinopse):
+        return "+18"
+    if titulo in TITULOS_BLOQUEADOS:
+        return "+18"
+
+    # 2. Tema sensível
+    if any(termo in texto_tags for termo in TERMOS_SENSIVEIS):
+        return "Sensível"
+    if REGEX_SENSIVEL.search(sinopse):
+        return "Sensível"
+
+    return ""
+
+def _eh_inapropriado(row):
+    """True se o mangá é +18 ou tem tema sensível (mantida para compatibilidade)."""
+    return _nivel_conteudo(row) != ""
 
 def _formatar(res):
     for col in ["genres", "themes"]:
@@ -57,12 +80,14 @@ def _formatar(res):
             res[col] = res[col].apply(
                 lambda g: ", ".join(g) if isinstance(g, (list, tuple, np.ndarray)) else g
             )
-    
-    # Cria a coluna booleana (True/False) para o front-end/CSS
+
+    # rotulo_18: "+18", "Sensível" ou "" (usado no selo da capa)
+    # mais_18: True/False para o front-end/CSS (True nos dois níveis)
     if not res.empty:
-        res["mais_18"] = res.apply(_eh_inapropriado, axis=1)
+        res["rotulo_18"] = res.apply(_nivel_conteudo, axis=1)
     else:
-        res["mais_18"] = pd.Series(dtype=bool)
+        res["rotulo_18"] = pd.Series(dtype=str)
+    res["mais_18"] = res["rotulo_18"] != ""
     return res
 
 def buscar_titulo(busca, df, k=5):
