@@ -95,9 +95,9 @@ def limpar_favoritos():
 
 def msg_ocultos():
     if st.session_state.decisao_idade == "nao":
-        st.info("Resultados +18 estão ocultos conforme a sua escolha neste navegador.")
+        st.info("Resultados +18 e com temas sensíveis estão ocultos conforme a sua escolha neste navegador.")
     else:
-        st.info('Resultados +18 estão ocultos. Ative "Mostrar conteúdo +18" no painel ao lado para vê-los.')
+        st.info('Resultados +18 e com temas sensíveis estão ocultos. Ative "Mostrar conteúdo +18 e sensível" no painel ao lado para vê-los.')
 
 def botoes_acao(onde, r, chave):
     """Botões ♡ Favoritar e 🔍 Parecidos. `chave` evita chaves duplicadas entre seções."""
@@ -132,13 +132,16 @@ def capa(onde, r):
     if not img_url.startswith("http"):
         return
     if r.get("mais_18", False):
+        # selo da capa: "+18" (sexual) ou "Sensível" (tema pesado)
+        rotulo = str(r.get("rotulo_18", "")) or "+18"
+        classe = "badge-18" + (" badge-sensivel" if rotulo == "Sensível" else "")
         onde.markdown(
             f"""
             <div class="capa-wrap">
                 <label class="capa-nsfw" title="Clique para revelar">
                     <input type="checkbox">
                     <img src="{img_url}" alt="{html.escape(str(r.get('title', '')), quote=True)}">
-                    <span class="badge-18">+18</span>
+                    <span class="{classe}">{html.escape(rotulo)}</span>
                 </label>
             </div>
             """,
@@ -216,7 +219,7 @@ def grade(res, chave="vitrine", por_pagina=10, por_linha=5):
         return
 
     if st.session_state.maior_18 and res["mais_18"].astype(bool).any():
-        st.warning("Alguns resultados têm conteúdo +18. As capas ficam borradas até você clicar nelas.")
+        st.warning("Alguns resultados têm conteúdo +18 ou tema sensível. As capas ficam borradas até você clicar nelas.")
     elif not st.session_state.maior_18:
         msg_ocultos()
 
@@ -266,7 +269,7 @@ PESO_TAGS = 0.2  # peso de gêneros/temas em comum com os favoritos
 # AVISO +18
 @st.dialog("Você tem 18 anos ou mais?")
 def aviso_idade():
-    st.write("Este site pode exibir capas e sinopses de mangás com conteúdo adulto (+18).")
+    st.write("Este site pode exibir capas e sinopses de mangás com conteúdo adulto (+18) ou temas sensíveis, como violência sexual.")
     st.markdown(
         """
         <div class="termo-box">
@@ -274,8 +277,8 @@ def aviso_idade():
             Ao aceitar, você declara ter 18 anos ou mais e assume a responsabilidade por
             visualizar esse conteúdo. As obras vêm de um dataset público do MyAnimeList e este
             é um trabalho acadêmico: os autores não produzem nem recomendam o conteúdo.
-            Se você não aceitar, os resultados +18 serão ocultados e essa escolha ficará
-            bloqueada neste navegador.
+            Se você não aceitar, os resultados +18 e com temas sensíveis serão ocultados e essa
+            escolha ficará bloqueada neste navegador.
         </div>
         """,
         unsafe_allow_html=True,
@@ -359,7 +362,7 @@ def lista(res, similaridade=True, chave="l"):
         st.info("Nenhum mangá encontrado com esses filtros.")
         return
     if st.session_state.maior_18 and res["mais_18"].astype(bool).any():
-        st.warning("Alguns resultados têm conteúdo +18. As capas ficam borradas até você clicar nelas.")
+        st.warning("Alguns resultados têm conteúdo +18 ou tema sensível. As capas ficam borradas até você clicar nelas.")
     elif not st.session_state.maior_18:
         msg_ocultos()
     for _, r in res.iterrows():
@@ -395,12 +398,12 @@ with col_filtros:
         with st.container(border=True):
             st.markdown("### Conteúdo +18")
             st.toggle(
-                "Mostrar conteúdo +18",
+                "Mostrar conteúdo +18 e sensível",
                 key="maior_18",
                 disabled=st.session_state.decisao_idade != "sim",
             )
             if st.session_state.decisao_idade == "nao":
-                st.caption("Você optou por não ver conteúdo +18. Essa escolha está bloqueada neste navegador.")
+                st.caption("Você optou por não ver conteúdo +18 nem com temas sensíveis. Essa escolha está bloqueada neste navegador.")
             elif st.session_state.decisao_idade is None:
                 if st.session_state.rodadas <= 1:
                     st.caption("Carregando a sua preferência...")
@@ -475,7 +478,7 @@ st.markdown(
         <strong style="color: #f5f5f5;">Recomendador de Mangá</strong> · Similaridade do cosseno com embeddings de sinopses<br>
         Dados e capas via MyAnimeList (<a href="https://myanimelist.net" target="_blank" style="color: #ffffff; font-weight: 600; text-decoration: none;">ver site</a>) · Autores: Amanda da Silva Gonçalves, Gustavo Franco Mendonça Vasques e Isabelly Raizer ·
         <a href="https://github.com" target="_blank" style="color: #ffffff; font-weight: 600; text-decoration: none;">GitHub</a> · © 2026<br>
-        Alguns resultados podem conter conteúdo adulto (+18), indicado para maiores de 18 anos.
+        Alguns resultados podem conter conteúdo adulto (+18) ou temas sensíveis, indicado para maiores de 18 anos.
     </div>
     """,
     unsafe_allow_html=True,
