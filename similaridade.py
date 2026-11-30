@@ -7,14 +7,12 @@ from sentence_transformers import SentenceTransformer
 MODELO = "paraphrase-multilingual-MiniLM-L12-v2"
 COLUNAS = ["title", "score", "genres", "themes", "synopsis", "image_url", "authors"]
 
-# ---------------------------------------------------------------------------
-# CLASSIFICAÇÃO DE CONTEÚDO EM DOIS NÍVEIS
+#CLASSIFICAÇÃO DE CONTEÚDO EM DOIS NÍVEIS
 #   "+18"      -> conteúdo sexual/erótico
 #   "Sensível" -> temas pesados (violência sexual, gore, incesto, prostituição),
 #                 mesmo quando a obra os trata de forma séria
-# Os dois níveis ficam atrás do interruptor +18. O que muda é o rótulo da capa.
-# Se uma obra cai nos dois níveis, vale o "+18".
-# ---------------------------------------------------------------------------
+#Os dois níveis ficam atrás do interruptor +18. O que muda é o rótulo da capa.
+#Se uma obra cai nos dois níveis, vale o "+18".
 
 # Termos em gêneros/temas (busca por trecho)
 TERMOS_EXPLICITOS = ["hentai", "erotica", "ecchi", "smut", "harem", "reverse harem"]
