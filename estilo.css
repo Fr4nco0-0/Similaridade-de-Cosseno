@@ -206,7 +206,13 @@ hr {
     transition: opacity 0.2s ease;
 }
 
-/* Ao clicar, esconde o +18 */
+/* Selo "Sensível" (tema pesado): âmbar e menor, porque a palavra é mais comprida */
+.capa-nsfw .badge-18.badge-sensivel {
+    background: #b86e00;
+    font-size: 15px;
+}
+
+/* Ao clicar, esconde o selo (+18 ou Sensível) */
 .capa-nsfw input[type="checkbox"]:checked ~ .badge-18 {
     opacity: 0;
 }
