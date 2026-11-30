@@ -92,13 +92,17 @@ Os próprios favoritos nunca aparecem na lista de recomendados. Com um único fa
 
 O catálogo vem de um dataset público do MyAnimeList e inclui obras com conteúdo adulto. Por isso:
 
-- Ao abrir o site, a pessoa precisa responder se tem 18 anos ou mais e aceitar um termo de responsabilidade. Quem não aceitar não vê os títulos marcados como +18.
+- Ao abrir o site, a pessoa precisa responder se tem 18 anos ou mais e aceitar um termo de responsabilidade. Quem não aceitar não vê os títulos marcados como +18 ou Sensível.
 - **A primeira decisão é a que vale.** Ela fica salva no navegador. Quem aceita ("Sim") pode ligar e desligar a exibição de conteúdo +18 pelo interruptor da barra lateral, mas essa mudança é temporária e vale só para aquela visita. Quem não aceita ("Não") tem o interruptor bloqueado naquele navegador, e o aviso não volta a perguntar ao atualizar a página.
-- Enquanto não houver decisão salva, os resultados +18 ficam ocultos.
-- As capas +18 ficam desfocadas até o clique de quem aceitou.
+- Enquanto não houver decisão salva, os resultados +18 e Sensível ficam ocultos.
+- As capas +18 e Sensível ficam desfocadas até o clique de quem aceitou. O selo da capa indica o nível: "+18" (vermelho) ou "Sensível" (âmbar).
 - **Limitação:** o aviso é uma **autodeclaração**, e não uma verificação de idade. Qualquer pessoa pode declarar ter 18 anos, e o bloqueio salvo no navegador pode ser contornado (por exemplo, limpando os dados do navegador). Não há coleta de documentos ou verificação facial.
-- **Detecção por palavras-chave:** a marcação de conteúdo +18 é uma heurística (termos bloqueados em gêneros e temas, palavras-chave na sinopse e uma lista manual de títulos). Pode haver falsos positivos (obras sem conteúdo adulto marcadas) e falsos negativos (obras com conteúdo adulto não marcadas).
-- **Proporção do catálogo marcada como +18:** na versão atual da base, a heurística marca 14.448 dos 38.748 títulos (37,3%). Desses, 11.686 (30,2% do catálogo) têm os gêneros ou temas *Hentai* ou *Erotica* no próprio MyAnimeList; os demais vêm de termos mais amplos (como *Ecchi*, *Harem* e *Gore*) ou de palavras-chave na sinopse.
+- **Detecção por palavras-chave, em dois níveis:** a marcação é uma heurística que separa "+18" de "Sensível".
+  - **+18** (conteúdo sexual): termos como *Hentai*, *Erotica*, *Ecchi* e *Harem* em gêneros e temas, palavras-chave na sinopse e uma lista manual de títulos.
+  - **Sensível** (temas pesados, mesmo quando tratados com seriedade): *Sexual Violence*, *Gore* e *Incest* em gêneros e temas, e palavras-chave na sinopse (violência sexual, incesto, prostituição, abuso infantil, violência doméstica, maus-tratos e espancamento).
+  - Os dois níveis ficam atrás do mesmo interruptor e mudam só o rótulo da capa. Se a obra se enquadra nos dois, vale o "+18".
+  - Pode haver falsos positivos (obras sem esse conteúdo marcadas) e falsos negativos (obras com esse conteúdo não marcadas). As palavras-chave da sinopse são em inglês e só pegam expressões específicas, de propósito, para evitar falsos positivos como "abuse of power" ou "suicide mission".
+- **Proporção do catálogo marcada:** na versão atual da base, a heurística marca 14.617 dos 38.748 títulos (37,7%): 14.200 (36,6%) como +18 e 417 (1,1%) como Sensível. Dos +18, 11.686 (30,2% do catálogo) têm os gêneros ou temas *Hentai* ou *Erotica* no próprio MyAnimeList; os demais vêm de termos mais amplos (como *Ecchi* e *Harem*) ou de palavras-chave na sinopse. Os Sensíveis vêm de *Gore*, *Sexual Violence* e *Incest* nos gêneros e temas ou de palavras-chave na sinopse.
 - **Contexto legal (Brasil):** desde 17 de março de 2026, o ECA Digital (Lei nº 15.211/2025) deixou de considerar a autodeclaração suficiente para serviços que oferecem conteúdo pornográfico ou restrito a maiores de 18 anos, exigindo mecanismos de verificação de idade mais confiáveis. Os autores não fizeram uma avaliação jurídica sobre o enquadramento deste projeto, que é acadêmico e mantém o conteúdo +18 oculto até a pessoa aceitar o termo. Uma verificação por documento ou biometria não foi implementada porque envolveria dados pessoais sensíveis (LGPD), o que está fora do escopo do trabalho. Dada a proporção de obras marcadas (item acima). Este texto não constitui parecer jurídico.
 - **Decisão de projeto:** o catálogo não é editado. As obras com conteúdo adulto permanecem na base, fiéis à fonte (MyAnimeList), e o acesso é controlado pela interface: ocultação por padrão, termo de responsabilidade, desfoque das capas e filtros de gênero e tema. Optou-se por não remover títulos para não alterar o conteúdo original do dataset.
 - O site **não distribui o conteúdo das obras**: exibe apenas título, capa, sinopse, nota e metadados. As capas são carregadas por link a partir do MyAnimeList, e os direitos pertencem aos respectivos titulares.
@@ -124,7 +128,7 @@ O catálogo vem de um dataset público do MyAnimeList e inclui obras com conteú
 ## 7. Estrutura dos arquivos
 
 - `app.py`: interface web, vitrine paginada, filtros, favoritos salvos no navegador (`localStorage`), modal e controle de preferência +18 e rodapé.
-- `similaridade.py`: carregamento dos dados, geração/leitura de embeddings, cálculo da similaridade e detecção de conteúdo +18.
+- `similaridade.py`: carregamento dos dados, geração/leitura de embeddings, cálculo da similaridade e classificação de conteúdo em dois níveis (+18 e Sensível).
   - Também contém `recomendar_por_indices` (usada em "Parecidos" e na recomendação por favoritos) e `matriz_tags` (matriz de gêneros e temas usada no bônus de 20%).
 - `limpar.py`: script de limpeza, remoção de duplicatas e pré-processamento do dataset original.
   - Lê `manga_dataset_export.parquet` (e não o `.zip` listado abaixo), remove os créditos no fim das sinopses (`[Written by ...]` e `(Source: ...)`), descarta sinopses ausentes ou com menos de 15 palavras e elimina duplicatas por `mal_id` e por sinopse, mantendo a de maior nota. Grava `manga_limpo.parquet` e `manga_limpo.csv`, ordenados por nota decrescente.
@@ -133,7 +137,7 @@ O catálogo vem de um dataset público do MyAnimeList e inclui obras com conteú
   - 38.748 mangás, sem `mal_id` nem sinopses repetidos e com sinopses de pelo menos 15 palavras (conferido na exportação em CSV). A ordem das linhas precisa ser a mesma dos embeddings.
 - `embeddings.npz`: armazenamento compactado (`float16`) dos embeddings pré-calculados.
   - É gerado automaticamente por `similaridade.py` (e salvo) quando o arquivo não existe ou tem número de linhas diferente da base. Se a base mudar mantendo o mesmo número de linhas (por exemplo, reordenada), apague o arquivo para que seja regerado; a checagem é só pelo tamanho.
-- `estilo.css`: estilização personalizada da interface, cards, desfoque de capas +18 e responsividade.
+- `estilo.css`: estilização personalizada da interface, cards, desfoque de capas +18 e Sensível, e responsividade.
 - `requirements.txt`: dependências externas necessárias para executar o projeto.
 - `.github/workflows/keep_alive.yml`: rotina do GitHub Actions que acessa o app a cada 4 horas (e pode ser executada manualmente) para evitar que ele "adormeça" no Streamlit Community Cloud. A execução agendada não é garantida pelo GitHub.
   - Usa Playwright com Chromium, roda no minuto 17 de cada 4 horas e, se encontrar a tela de app adormecido, clica no botão "Yes, get this app back up!".
